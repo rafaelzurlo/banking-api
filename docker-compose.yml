@@ -1,11 +1,13 @@
 services:
   web:
     build: .
+    image: banking-api
     environment:
       MIX_ENV: dev
 
   test:
     build: .
+    image: banking-api
     environment:
       MIX_ENV: test
     command: ["mix", "test"]
