@@ -1,0 +1,12 @@
+services:
+  web:
+    build: .
+    environment:
+      MIX_ENV: dev
+
+  test:
+    build: .
+    environment:
+      MIX_ENV: test
+    command: ["mix", "test"]
+    profiles: ["test"]
