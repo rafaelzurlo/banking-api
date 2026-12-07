@@ -140,4 +140,48 @@ defmodule BankingApi.LedgerTest do
       assert Ledger.balance("100") == {:error, :account_not_found}
     end
   end
+
+  describe "concurrent operations" do
+    test "concurrent deposits are all applied" do
+      run_concurrently(100, fn -> Ledger.deposit("100", 1) end)
+
+      assert Ledger.balance("100") == {:ok, 100}
+    end
+
+    test "concurrent withdraws never overdraw the account" do
+      Ledger.deposit("100", 50)
+
+      results = run_concurrently(100, fn -> Ledger.withdraw("100", 1) end)
+
+      assert Enum.count(results, &match?({:ok, _}, &1)) == 50
+      assert Enum.count(results, &(&1 == {:error, :insufficient_funds})) == 50
+      assert Ledger.balance("100") == {:ok, 0}
+    end
+
+    test "concurrent transfers in both directions preserve the total balance" do
+      Ledger.deposit("100", 100)
+      Ledger.deposit("300", 100)
+
+      run_concurrently(200, fn i ->
+        if rem(i, 2) == 0,
+          do: Ledger.transfer("100", "300", 1),
+          else: Ledger.transfer("300", "100", 1)
+      end)
+
+      {:ok, balance_100} = Ledger.balance("100")
+      {:ok, balance_300} = Ledger.balance("300")
+
+      assert balance_100 + balance_300 == 200
+    end
+  end
+
+  defp run_concurrently(count, fun) when is_function(fun, 0) do
+    run_concurrently(count, fn _i -> fun.() end)
+  end
+
+  defp run_concurrently(count, fun) do
+    1..count
+    |> Task.async_stream(fun, max_concurrency: count)
+    |> Enum.map(fn {:ok, result} -> result end)
+  end
 end
