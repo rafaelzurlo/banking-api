@@ -4,6 +4,8 @@ services:
     image: banking-api
     environment:
       MIX_ENV: dev
+    ports:
+      - "4000:4000"
 
   test:
     build: .
