@@ -31,6 +31,9 @@ defmodule BankingApi.MixProject do
 
   defp deps do
     [
+      {:bandit, "~> 1.15"},
+      {:jason, "~> 1.4"},
+      {:plug, "~> 1.20"},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
       {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
       {:excoveralls, "~> 0.18", only: :test}
