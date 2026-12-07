@@ -5,6 +5,7 @@ defmodule BankingApiWeb.Router do
   """
 
   use Plug.Router
+  use Plug.ErrorHandler
 
   alias BankingApi.Ledger
 
@@ -43,6 +44,9 @@ defmodule BankingApiWeb.Router do
   match _ do
     send_resp(conn, 404, "0")
   end
+
+  @impl Plug.ErrorHandler
+  def handle_errors(conn, _error), do: send_resp(conn, conn.status, "0")
 
   defp handle_event(%{"type" => "deposit", "destination" => destination, "amount" => amount})
        when is_binary(destination) do

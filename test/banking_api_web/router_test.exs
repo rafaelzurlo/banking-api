@@ -200,11 +200,36 @@ defmodule BankingApiWeb.RouterTest do
     end
   end
 
+  describe "requests with an invalid body" do
+    test "responds 400 for malformed JSON" do
+      conn = raw_request("{invalid", "application/json")
+
+      assert_raise Plug.Parsers.ParseError, fn -> Router.call(conn, Router.init([])) end
+      assert {400, _headers, "0"} = sent_resp(conn)
+    end
+
+    test "responds 415 for a non-JSON content type" do
+      conn = raw_request("type=deposit", "text/plain")
+
+      assert_raise Plug.Parsers.UnsupportedMediaTypeError, fn ->
+        Router.call(conn, Router.init([]))
+      end
+
+      assert {415, _headers, "0"} = sent_resp(conn)
+    end
+  end
+
   test "responds 404 for unknown routes" do
     conn = request(:get, "/unknown")
 
     assert conn.status == 404
     assert conn.resp_body == "0"
+  end
+
+  defp raw_request(body, content_type) do
+    :post
+    |> conn("/event", body)
+    |> Plug.Conn.put_req_header("content-type", content_type)
   end
 
   defp json_response(conn), do: Jason.decode!(conn.resp_body)
