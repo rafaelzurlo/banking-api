@@ -6,6 +6,11 @@ services:
       MIX_ENV: dev
     ports:
       - "4000:4000"
+    healthcheck:
+      test: ["CMD", "curl", "-s", "-o", "/dev/null", "http://localhost:4000/"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
 
   test:
     build: .
@@ -24,5 +29,6 @@ services:
     ports:
       - "4040:4040"
     depends_on:
-      - web
+      web:
+        condition: service_healthy
     profiles: ["ngrok"]
