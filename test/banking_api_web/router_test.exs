@@ -58,12 +58,156 @@ defmodule BankingApiWeb.RouterTest do
     end
   end
 
+  describe "POST /event with type deposit" do
+    test "creates the account with the initial balance" do
+      conn = request(:post, "/event", %{type: "deposit", destination: "100", amount: 10})
+
+      assert conn.status == 201
+      assert json_response(conn) == %{"destination" => %{"id" => "100", "balance" => 10}}
+      assert Ledger.balance("100") == {:ok, 10}
+    end
+
+    test "adds the amount to an existing account" do
+      Ledger.deposit("100", 10)
+
+      conn = request(:post, "/event", %{type: "deposit", destination: "100", amount: 10})
+
+      assert conn.status == 201
+      assert json_response(conn) == %{"destination" => %{"id" => "100", "balance" => 20}}
+      assert Ledger.balance("100") == {:ok, 20}
+    end
+  end
+
+  describe "POST /event with type withdraw" do
+    test "subtracts the amount from an existing account" do
+      Ledger.deposit("100", 20)
+
+      conn = request(:post, "/event", %{type: "withdraw", origin: "100", amount: 5})
+
+      assert conn.status == 201
+      assert json_response(conn) == %{"origin" => %{"id" => "100", "balance" => 15}}
+      assert Ledger.balance("100") == {:ok, 15}
+    end
+
+    test "responds 404 for a non-existing account" do
+      conn = request(:post, "/event", %{type: "withdraw", origin: "200", amount: 10})
+
+      assert conn.status == 404
+      assert conn.resp_body == "0"
+      assert Ledger.balance("200") == {:error, :account_not_found}
+    end
+
+    test "responds 422 for insufficient funds without changing the balance" do
+      Ledger.deposit("100", 10)
+
+      conn = request(:post, "/event", %{type: "withdraw", origin: "100", amount: 11})
+
+      assert conn.status == 422
+      assert conn.resp_body == "0"
+      assert Ledger.balance("100") == {:ok, 10}
+    end
+  end
+
+  describe "POST /event with type transfer" do
+    test "moves the amount between accounts" do
+      Ledger.deposit("100", 15)
+
+      conn =
+        request(:post, "/event", %{
+          type: "transfer",
+          origin: "100",
+          destination: "300",
+          amount: 15
+        })
+
+      assert conn.status == 201
+
+      assert json_response(conn) == %{
+               "origin" => %{"id" => "100", "balance" => 0},
+               "destination" => %{"id" => "300", "balance" => 15}
+             }
+
+      assert Ledger.balance("100") == {:ok, 0}
+      assert Ledger.balance("300") == {:ok, 15}
+    end
+
+    test "responds 404 for a non-existing origin without creating accounts" do
+      conn =
+        request(:post, "/event", %{
+          type: "transfer",
+          origin: "200",
+          destination: "300",
+          amount: 15
+        })
+
+      assert conn.status == 404
+      assert conn.resp_body == "0"
+      assert Ledger.balance("300") == {:error, :account_not_found}
+    end
+
+    test "responds 422 for insufficient funds without changing balances" do
+      Ledger.deposit("100", 10)
+
+      conn =
+        request(:post, "/event", %{
+          type: "transfer",
+          origin: "100",
+          destination: "300",
+          amount: 11
+        })
+
+      assert conn.status == 422
+      assert conn.resp_body == "0"
+      assert Ledger.balance("100") == {:ok, 10}
+      assert Ledger.balance("300") == {:error, :account_not_found}
+    end
+  end
+
+  describe "POST /event with invalid params" do
+    test "responds 400 for invalid amounts without changing state" do
+      Ledger.deposit("100", 10)
+
+      for amount <- [0, -5, 1.5, "10", nil],
+          event <- [
+            %{type: "deposit", destination: "100"},
+            %{type: "withdraw", origin: "100"},
+            %{type: "transfer", origin: "100", destination: "300"}
+          ] do
+        conn = request(:post, "/event", Map.put(event, :amount, amount))
+
+        assert conn.status == 400
+        assert conn.resp_body == "0"
+      end
+
+      assert Ledger.balance("100") == {:ok, 10}
+      assert Ledger.balance("300") == {:error, :account_not_found}
+    end
+
+    test "responds 400 for malformed events" do
+      for event <- [
+            %{},
+            %{type: "unknown", destination: "100", amount: 10},
+            %{type: "deposit", amount: 10},
+            %{type: "deposit", destination: 100, amount: 10},
+            %{type: "withdraw", amount: 10},
+            %{type: "transfer", origin: "100", amount: 10}
+          ] do
+        conn = request(:post, "/event", event)
+
+        assert conn.status == 400
+        assert conn.resp_body == "0"
+      end
+    end
+  end
+
   test "responds 404 for unknown routes" do
     conn = request(:get, "/unknown")
 
     assert conn.status == 404
     assert conn.resp_body == "0"
   end
+
+  defp json_response(conn), do: Jason.decode!(conn.resp_body)
 
   defp request(method, path, body \\ nil) do
     method
