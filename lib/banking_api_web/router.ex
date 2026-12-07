@@ -18,7 +18,20 @@ defmodule BankingApiWeb.Router do
     send_resp(conn, 200, "OK")
   end
 
+  get "/balance" do
+    with %{"account_id" => account_id} when is_binary(account_id) <- conn.query_params,
+         {:ok, balance} <- Ledger.balance(account_id) do
+      send_resp(conn, 200, Integer.to_string(balance))
+    else
+      {:error, reason} -> send_error(conn, reason)
+      _invalid_params -> send_error(conn, :invalid_request)
+    end
+  end
+
   match _ do
     send_resp(conn, 404, "0")
   end
+
+  defp send_error(conn, :account_not_found), do: send_resp(conn, 404, "0")
+  defp send_error(conn, :invalid_request), do: send_resp(conn, 400, "0")
 end
