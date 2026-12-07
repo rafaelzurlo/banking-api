@@ -36,6 +36,16 @@ defmodule BankingApi.Ledger do
 
   def deposit(_destination, _amount), do: {:error, :invalid_amount}
 
+  @doc "Subtracts `amount` from an existing account with enough funds."
+  @spec withdraw(account_id(), amount()) ::
+          {:ok, account()}
+          | {:error, :invalid_amount | :account_not_found | :insufficient_funds}
+  def withdraw(origin, amount) when is_valid_amount(amount) do
+    GenServer.call(__MODULE__, {:withdraw, origin, amount})
+  end
+
+  def withdraw(_origin, _amount), do: {:error, :invalid_amount}
+
   @impl true
   def init(accounts), do: {:ok, accounts}
 
@@ -56,6 +66,21 @@ defmodule BankingApi.Ledger do
     accounts = Map.update(accounts, destination, amount, &(&1 + amount))
 
     {:reply, {:ok, account(accounts, destination)}, accounts}
+  end
+
+  def handle_call({:withdraw, origin, amount}, _from, accounts) do
+    case debit(accounts, origin, amount) do
+      {:ok, accounts} -> {:reply, {:ok, account(accounts, origin)}, accounts}
+      {:error, reason} -> {:reply, {:error, reason}, accounts}
+    end
+  end
+
+  defp debit(accounts, id, amount) do
+    case Map.fetch(accounts, id) do
+      {:ok, balance} when balance >= amount -> {:ok, Map.put(accounts, id, balance - amount)}
+      {:ok, _balance} -> {:error, :insufficient_funds}
+      :error -> {:error, :account_not_found}
+    end
   end
 
   defp account(accounts, id), do: %{id: id, balance: Map.fetch!(accounts, id)}
