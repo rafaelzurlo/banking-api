@@ -14,3 +14,15 @@ services:
       MIX_ENV: test
     command: ["mix", "test"]
     profiles: ["test"]
+
+  ngrok:
+    image: ngrok/ngrok:3
+    command: ["http", "web:4000"]
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "4040:4040"
+    depends_on:
+      - web
+    profiles: ["ngrok"]
