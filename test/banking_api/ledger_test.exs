@@ -83,6 +83,55 @@ defmodule BankingApi.LedgerTest do
     end
   end
 
+  describe "transfer/3" do
+    test "moves the amount to a new destination account" do
+      Ledger.deposit("100", 15)
+
+      assert Ledger.transfer("100", "300", 15) ==
+               {:ok, %{origin: %{id: "100", balance: 0}, destination: %{id: "300", balance: 15}}}
+
+      assert Ledger.balance("100") == {:ok, 0}
+      assert Ledger.balance("300") == {:ok, 15}
+    end
+
+    test "adds the amount to an existing destination account" do
+      Ledger.deposit("100", 15)
+      Ledger.deposit("300", 5)
+
+      assert Ledger.transfer("100", "300", 10) ==
+               {:ok, %{origin: %{id: "100", balance: 5}, destination: %{id: "300", balance: 15}}}
+
+      assert Ledger.balance("100") == {:ok, 5}
+      assert Ledger.balance("300") == {:ok, 15}
+    end
+
+    test "returns an error for a non-existing origin without creating any account" do
+      assert Ledger.transfer("200", "300", 15) == {:error, :account_not_found}
+      assert Ledger.balance("200") == {:error, :account_not_found}
+      assert Ledger.balance("300") == {:error, :account_not_found}
+    end
+
+    test "rejects a transfer larger than the origin balance without changing state" do
+      Ledger.deposit("100", 10)
+      Ledger.deposit("300", 5)
+
+      assert Ledger.transfer("100", "300", 11) == {:error, :insufficient_funds}
+      assert Ledger.balance("100") == {:ok, 10}
+      assert Ledger.balance("300") == {:ok, 5}
+    end
+
+    test "rejects non-positive or non-integer amounts without changing state" do
+      Ledger.deposit("100", 10)
+
+      for amount <- [0, -5, 1.5, "10", nil] do
+        assert Ledger.transfer("100", "300", amount) == {:error, :invalid_amount}
+      end
+
+      assert Ledger.balance("100") == {:ok, 10}
+      assert Ledger.balance("300") == {:error, :account_not_found}
+    end
+  end
+
   describe "reset/0" do
     test "removes all accounts" do
       Ledger.deposit("100", 10)

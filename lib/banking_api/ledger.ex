@@ -46,6 +46,19 @@ defmodule BankingApi.Ledger do
 
   def withdraw(_origin, _amount), do: {:error, :invalid_amount}
 
+  @doc """
+  Moves `amount` from an existing origin account to the destination account,
+  creating the destination if needed. Both balances change in a single step.
+  """
+  @spec transfer(account_id(), account_id(), amount()) ::
+          {:ok, %{origin: account(), destination: account()}}
+          | {:error, :invalid_amount | :account_not_found | :insufficient_funds}
+  def transfer(origin, destination, amount) when is_valid_amount(amount) do
+    GenServer.call(__MODULE__, {:transfer, origin, destination, amount})
+  end
+
+  def transfer(_origin, _destination, _amount), do: {:error, :invalid_amount}
+
   @impl true
   def init(accounts), do: {:ok, accounts}
 
@@ -63,7 +76,7 @@ defmodule BankingApi.Ledger do
   end
 
   def handle_call({:deposit, destination, amount}, _from, accounts) do
-    accounts = Map.update(accounts, destination, amount, &(&1 + amount))
+    accounts = credit(accounts, destination, amount)
 
     {:reply, {:ok, account(accounts, destination)}, accounts}
   end
@@ -73,6 +86,23 @@ defmodule BankingApi.Ledger do
       {:ok, accounts} -> {:reply, {:ok, account(accounts, origin)}, accounts}
       {:error, reason} -> {:reply, {:error, reason}, accounts}
     end
+  end
+
+  def handle_call({:transfer, origin, destination, amount}, _from, accounts) do
+    case debit(accounts, origin, amount) do
+      {:ok, accounts} ->
+        accounts = credit(accounts, destination, amount)
+        reply = %{origin: account(accounts, origin), destination: account(accounts, destination)}
+
+        {:reply, {:ok, reply}, accounts}
+
+      {:error, reason} ->
+        {:reply, {:error, reason}, accounts}
+    end
+  end
+
+  defp credit(accounts, id, amount) do
+    Map.update(accounts, id, amount, &(&1 + amount))
   end
 
   defp debit(accounts, id, amount) do
