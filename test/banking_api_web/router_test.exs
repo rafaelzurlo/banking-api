@@ -11,6 +11,41 @@ defmodule BankingApiWeb.RouterTest do
     Ledger.reset()
   end
 
+  # Mirrors the automated test suite from the assignment, step by step,
+  # with state carried over between requests.
+  test "full flow from the assignment test suite" do
+    assert_response(request(:post, "/reset"), 200, "OK")
+
+    assert_response(request(:get, "/balance?account_id=1234"), 404, "0")
+
+    conn = request(:post, "/event", %{type: "deposit", destination: "100", amount: 10})
+    assert_json_response(conn, 201, %{"destination" => %{"id" => "100", "balance" => 10}})
+
+    conn = request(:post, "/event", %{type: "deposit", destination: "100", amount: 10})
+    assert_json_response(conn, 201, %{"destination" => %{"id" => "100", "balance" => 20}})
+
+    assert_response(request(:get, "/balance?account_id=100"), 200, "20")
+
+    conn = request(:post, "/event", %{type: "withdraw", origin: "200", amount: 10})
+    assert_response(conn, 404, "0")
+
+    conn = request(:post, "/event", %{type: "withdraw", origin: "100", amount: 5})
+    assert_json_response(conn, 201, %{"origin" => %{"id" => "100", "balance" => 15}})
+
+    conn =
+      request(:post, "/event", %{type: "transfer", origin: "100", amount: 15, destination: "300"})
+
+    assert_json_response(conn, 201, %{
+      "origin" => %{"id" => "100", "balance" => 0},
+      "destination" => %{"id" => "300", "balance" => 15}
+    })
+
+    conn =
+      request(:post, "/event", %{type: "transfer", origin: "200", amount: 15, destination: "300"})
+
+    assert_response(conn, 404, "0")
+  end
+
   describe "POST /reset" do
     test "removes all accounts and responds OK" do
       Ledger.deposit("100", 10)
@@ -230,6 +265,16 @@ defmodule BankingApiWeb.RouterTest do
     :post
     |> conn("/event", body)
     |> Plug.Conn.put_req_header("content-type", content_type)
+  end
+
+  defp assert_response(conn, status, body) do
+    assert conn.status == status
+    assert conn.resp_body == body
+  end
+
+  defp assert_json_response(conn, status, body) do
+    assert conn.status == status
+    assert json_response(conn) == body
   end
 
   defp json_response(conn), do: Jason.decode!(conn.resp_body)
