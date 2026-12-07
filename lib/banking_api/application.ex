@@ -5,7 +5,9 @@ defmodule BankingApi.Application do
 
   @impl true
   def start(_type, _args) do
-    children = []
+    children = [
+      BankingApi.Ledger
+    ]
 
     opts = [strategy: :one_for_one, name: BankingApi.Supervisor]
     Supervisor.start_link(children, opts)
